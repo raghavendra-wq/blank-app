@@ -1,21 +1,4 @@
 import streamlit as st
-st.sidebar.title("CITTAM AI ANALYSIS")
-st.sidebar.caption("AI Stock Market Intelligence")
-
-page = st.sidebar.radio(
-    "Navigation",
-    [
-        "🏠 Dashboard",
-        "📊 Market Overview",
-        "🔍 Stock Analysis",
-        "🤖 AI Analyst",
-        "⚖️ Compare Stocks",
-        "📰 News",
-        "⭐ Watchlist",
-        "💼 Portfolio",
-        "🔔 Alerts",
-    ]
-)
 import yfinance as yf
 import pandas as pd
 import numpy as np
