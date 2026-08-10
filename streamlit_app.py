@@ -2712,20 +2712,3 @@ st.caption(
     "Market data may be delayed | "
     "Educational purposes only — not financial advice."
 )
-st.sidebar.title("🇮🇳 CITTAM AI")
-st.sidebar.caption("AI Stock Market Intelligence")
-
-page = st.sidebar.radio(
-    "Navigation",
-    [
-        "🏠 Dashboard",
-        "📊 Market Overview",
-        "🔍 Stock Analysis",
-        "🤖 AI Analyst",
-        "⚖️ Compare Stocks",
-        "📰 News",
-        "⭐ Watchlist",
-        "💼 Portfolio",
-        "🔔 Alerts",
-    ]
-)
