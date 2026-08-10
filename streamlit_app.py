@@ -1,74 +1,251 @@
 import streamlit as st
 import yfinance as yf
 import pandas as pd
-import plotly.graph_objects as go
+import altair as alt
+
 
 # ============================================================
 # PAGE CONFIG
 # ============================================================
 
 st.set_page_config(
-    page_title="AI Stock Analyzer",
+    page_title="Indian Stock Peer Analysis",
     page_icon="📈",
-    layout="wide"
+    layout="wide",
 )
 
+
 # ============================================================
-# CUSTOM CSS
+# CSS
 # ============================================================
 
-st.markdown("""
-<style>
+st.markdown(
+    """
+    <style>
 
-    .main {
-        background-color: #0e1117;
+    .stApp {
+        background-color: #111c2e;
     }
 
-    .app-title {
+    .block-container {
+        max-width: 1450px;
+        padding-top: 35px;
+        padding-bottom: 50px;
+    }
+
+    #MainMenu {
+        visibility: hidden;
+    }
+
+    footer {
+        visibility: hidden;
+    }
+
+    header {
+        visibility: hidden;
+    }
+
+    .main-title {
+        color: #f1f5f9;
         font-size: 42px;
-        font-weight: 700;
+        font-weight: 600;
+    }
+
+    .main-subtitle {
+        color: #9eacbd;
+        font-size: 17px;
+        margin-bottom: 30px;
+    }
+
+    .section-title {
+        color: #f1f5f9;
+        font-size: 26px;
+        font-weight: 500;
+        margin-top: 25px;
         margin-bottom: 5px;
     }
 
-    .app-subtitle {
-        color: #9ca3af;
-        font-size: 17px;
-        margin-bottom: 25px;
+    .section-subtitle {
+        color: #9aa9bb;
+        font-size: 15px;
+        margin-bottom: 18px;
     }
 
-    .stock-card {
-        background: #161b22;
-        padding: 25px;
-        border-radius: 15px;
-        margin: 15px 0;
+    section[data-testid="stSidebar"] {
+        background-color: #0c1626;
+        border-right: 1px solid #263650;
     }
 
-    .price {
-        font-size: 35px;
-        font-weight: bold;
-    }
-
-</style>
-""", unsafe_allow_html=True)
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # ============================================================
-# HEADER
+# INDIAN NSE STOCK LIST
 # ============================================================
 
-st.markdown(
-    '<div class="app-title">📈 AI Stock Analyzer</div>',
-    unsafe_allow_html=True
-)
+INDIAN_STOCKS = [
+    "RELIANCE",
+    "TCS",
+    "INFY",
+    "HDFCBANK",
+    "ICICIBANK",
+    "SBIN",
+    "BHARTIARTL",
+    "ITC",
+    "LT",
+    "HINDUNILVR",
+    "AXISBANK",
+    "KOTAKBANK",
+    "BAJFINANCE",
+    "MARUTI",
+    "M&M",
+    "TATAMOTORS",
+    "SUNPHARMA",
+    "NTPC",
+    "POWERGRID",
+    "ADANIENT",
+    "ADANIPORTS",
+    "TITAN",
+    "ASIANPAINT",
+    "ULTRACEMCO",
+    "WIPRO",
+    "HCLTECH",
+    "TECHM",
+    "TATASTEEL",
+    "JSWSTEEL",
+    "COALINDIA",
+    "ONGC",
+    "IOC",
+    "BPCL",
+    "GRASIM",
+    "NESTLEIND",
+    "HINDALCO",
+    "CIPLA",
+    "DRREDDY",
+    "DIVISLAB",
+    "EICHERMOT",
+    "HEROMOTOCO",
+    "BAJAJ-AUTO",
+    "APOLLOHOSP",
+    "TRENT",
+    "BEL",
+    "HAL",
+    "IRCTC",
+    "ZOMATO",
+    "DLF",
+    "PIDILITIND",
+]
 
-st.markdown(
-    '<div class="app-subtitle">'
-    'AI-powered stock market analysis platform'
-    '</div>',
-    unsafe_allow_html=True
-)
 
-st.divider()
+DEFAULT_STOCKS = [
+    "RELIANCE",
+    "TCS",
+    "INFY",
+    "HDFCBANK",
+    "ICICIBANK",
+    "SBIN",
+]
+
+
+# ============================================================
+# NSE SYMBOL
+# ============================================================
+
+def nse_symbol(symbol):
+
+    symbol = symbol.upper().strip()
+
+    if symbol.endswith(".NS"):
+        return symbol
+
+    return symbol + ".NS"
+
+
+# ============================================================
+# DOWNLOAD DATA
+# ============================================================
+
+@st.cache_data(
+    show_spinner=False,
+    ttl=300,
+)
+def load_data(tickers, period):
+
+    yahoo_tickers = [
+        nse_symbol(ticker)
+        for ticker in tickers
+    ]
+
+    try:
+
+        data = yf.download(
+            yahoo_tickers,
+            period=period,
+            interval="1d",
+            auto_adjust=True,
+            progress=False,
+        )
+
+    except Exception as error:
+
+        raise RuntimeError(
+            f"Yahoo Finance error: {error}"
+        )
+
+
+    if data is None or data.empty:
+
+        raise RuntimeError(
+            "Yahoo Finance returned no data."
+        )
+
+
+    # Multiple stocks
+    if isinstance(data.columns, pd.MultiIndex):
+
+        if "Close" not in data.columns.levels[0]:
+
+            raise RuntimeError(
+                "Close price data unavailable."
+            )
+
+        close_data = data["Close"]
+
+        # Convert .NS back to normal symbols
+        rename_map = {}
+
+        for column in close_data.columns:
+
+            clean_name = column.replace(
+                ".NS",
+                "",
+            )
+
+            rename_map[column] = clean_name
+
+        close_data = close_data.rename(
+            columns=rename_map
+        )
+
+    else:
+
+        if "Close" not in data.columns:
+
+            raise RuntimeError(
+                "Close price data unavailable."
+            )
+
+        close_data = data[["Close"]]
+
+        close_data.columns = [
+            tickers[0]
+        ]
+
+
+    return close_data
 
 
 # ============================================================
@@ -77,449 +254,759 @@ st.divider()
 
 with st.sidebar:
 
-    st.header("⚙️ Settings")
+    st.markdown(
+        "## 🇮🇳 AI Stock Analyzer"
+    )
 
-    market = st.selectbox(
-        "Select Market",
-        [
-            "India - NSE",
-            "India - BSE",
-            "USA"
-        ]
+    st.caption(
+        "Indian Market Intelligence"
     )
 
     st.divider()
 
-    st.markdown("### Features")
+    page = st.radio(
+        "Navigation",
+        [
+            "📊 Peer Analysis",
+            "🔎 Stock Analysis",
+            "🤖 AI Analyst",
+            "⭐ Watchlist",
+            "💼 Portfolio",
+        ],
+    )
 
-    st.write("📊 Stock Analysis")
-    st.write("📈 Interactive Charts")
-    st.write("📘 Fundamentals")
-    st.write("🤖 AI Analysis")
-    st.write("💬 AI Chat")
+    st.divider()
+
+    st.markdown(
+        "### Market"
+    )
+
+    st.info(
+        "🇮🇳 NSE — National Stock Exchange"
+    )
 
     st.divider()
 
     st.caption(
-        "For educational purposes only. "
-        "This application is not financial advice."
+        "Data may be delayed. "
+        "For educational purposes only."
     )
 
 
 # ============================================================
-# STOCK SEARCH
+# HEADER
 # ============================================================
 
-st.subheader("🔎 Search Stock")
+st.markdown(
+    '<div class="main-title">🇮🇳 AI Stock Analyzer</div>',
+    unsafe_allow_html=True,
+)
 
-col1, col2 = st.columns([4, 1])
+st.markdown(
+    """
+    <div class="main-subtitle">
+    Indian stock market peer analysis and AI-powered insights.
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-with col1:
 
-    stock_input = st.text_input(
-        "Enter stock symbol",
-        placeholder="Example: RELIANCE, TCS, INFY",
-        label_visibility="collapsed"
+# ============================================================
+# PEER ANALYSIS
+# ============================================================
+
+if page == "📊 Peer Analysis":
+
+    st.markdown(
+        '<div class="section-title">Stock Peer Analysis</div>',
+        unsafe_allow_html=True,
     )
 
-with col2:
-
-    analyze_button = st.button(
-        "🚀 Analyze",
-        use_container_width=True,
-        type="primary"
+    st.markdown(
+        """
+        <div class="section-subtitle">
+        Compare Indian stocks against their selected peer group.
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
 
-# ============================================================
-# FUNCTION: GET SYMBOL
-# ============================================================
+    # --------------------------------------------------------
+    # STOCK SELECTOR
+    # --------------------------------------------------------
 
-def get_symbol(symbol, market):
-
-    symbol = symbol.upper().strip()
-
-    if market == "India - NSE":
-
-        if not symbol.endswith(".NS"):
-            symbol += ".NS"
-
-    elif market == "India - BSE":
-
-        if not symbol.endswith(".BO"):
-            symbol += ".BO"
-
-    return symbol
-
-
-# ============================================================
-# FUNCTION: GET STOCK DATA
-# ============================================================
-
-@st.cache_data(ttl=60)
-def get_stock_data(symbol):
-
-    ticker = yf.Ticker(symbol)
-
-    info = ticker.info
-
-    history = ticker.history(
-        period="1y",
-        interval="1d"
+    selected_stocks = st.multiselect(
+        "Stock tickers",
+        options=INDIAN_STOCKS,
+        default=DEFAULT_STOCKS,
+        placeholder="Choose Indian stocks",
     )
 
-    return info, history
 
+    # --------------------------------------------------------
+    # TIME HORIZON
+    # --------------------------------------------------------
 
-# ============================================================
-# FUNCTION: CREATE CHART
-# ============================================================
+    horizon_map = {
+        "1 Month": "1mo",
+        "3 Months": "3mo",
+        "6 Months": "6mo",
+        "1 Year": "1y",
+        "5 Years": "5y",
+        "10 Years": "10y",
+    }
 
-def create_chart(history, symbol):
-
-    fig = go.Figure()
-
-    fig.add_trace(
-        go.Candlestick(
-            x=history.index,
-            open=history["Open"],
-            high=history["High"],
-            low=history["Low"],
-            close=history["Close"],
-            name=symbol
-        )
+    horizon = st.pills(
+        "Time horizon",
+        options=list(horizon_map.keys()),
+        default="6 Months",
     )
 
-    fig.update_layout(
-        title=f"{symbol} - 1 Year Price Chart",
-        template="plotly_dark",
-        height=550,
-        xaxis_rangeslider_visible=False,
-        margin=dict(
-            l=20,
-            r=20,
-            t=60,
-            b=20
-        )
-    )
+    if horizon is None:
 
-    return fig
+        horizon = "6 Months"
+
+    period = horizon_map[horizon]
 
 
-# ============================================================
-# ANALYZE STOCK
-# ============================================================
+    # --------------------------------------------------------
+    # VALIDATION
+    # --------------------------------------------------------
 
-if analyze_button:
+    if not selected_stocks:
 
-    if not stock_input:
-
-        st.warning(
-            "Please enter a stock symbol first."
+        st.info(
+            "Select at least one stock."
         )
 
         st.stop()
 
-    symbol = get_symbol(
-        stock_input,
-        market
-    )
 
     # --------------------------------------------------------
-    # GET DATA
+    # LOAD
     # --------------------------------------------------------
 
     with st.spinner(
-        f"Loading {symbol} data..."
+        "Loading Indian market data..."
     ):
 
         try:
 
-            info, history = get_stock_data(
-                symbol
+            data = load_data(
+                tuple(selected_stocks),
+                period,
             )
 
-        except Exception as e:
+        except Exception as error:
 
             st.error(
-                f"Error loading stock data: {e}"
+                str(error)
             )
 
             st.stop()
 
 
     # --------------------------------------------------------
-    # CHECK DATA
+    # CLEAN DATA
     # --------------------------------------------------------
 
-    if history.empty:
+    data = data.dropna(
+        how="all"
+    )
+
+    data = data.ffill()
+
+    data = data.dropna(
+        how="all"
+    )
+
+
+    available = [
+        stock
+        for stock in selected_stocks
+        if stock in data.columns
+    ]
+
+
+    if not available:
 
         st.error(
-            f"No data found for {symbol}. "
-            "Please check the stock symbol."
+            "No selected stocks could be loaded."
         )
 
         st.stop()
 
 
+    data = data[available]
+
+
     # --------------------------------------------------------
-    # PRICE
+    # NORMALIZE
     # --------------------------------------------------------
 
-    latest_price = history["Close"].iloc[-1]
-
-    previous_price = history["Close"].iloc[-2]
-
-    price_change = (
-        latest_price - previous_price
+    normalized = pd.DataFrame(
+        index=data.index
     )
 
-    percentage_change = (
-        price_change / previous_price
+
+    for stock in data.columns:
+
+        series = data[stock].dropna()
+
+        if not series.empty:
+
+            first_price = series.iloc[0]
+
+            normalized[stock] = (
+                data[stock] /
+                first_price
+            )
+
+
+    # --------------------------------------------------------
+    # RETURNS
+    # --------------------------------------------------------
+
+    returns = {}
+
+    for stock in normalized.columns:
+
+        series = normalized[stock].dropna()
+
+        if not series.empty:
+
+            returns[stock] = (
+                series.iloc[-1] - 1
+            ) * 100
+
+
+    # --------------------------------------------------------
+    # BEST / WORST
+    # --------------------------------------------------------
+
+    if returns:
+
+        best_stock = max(
+            returns,
+            key=returns.get,
+        )
+
+        worst_stock = min(
+            returns,
+            key=returns.get,
+        )
+
+        best_return = returns[best_stock]
+
+        worst_return = returns[worst_stock]
+
+    else:
+
+        best_stock = "N/A"
+        worst_stock = "N/A"
+
+        best_return = 0
+        worst_return = 0
+
+
+    # --------------------------------------------------------
+    # BEST / WORST CARDS
+    # --------------------------------------------------------
+
+    best_col, worst_col = st.columns(2)
+
+
+    with best_col:
+
+        st.metric(
+            "🏆 Best Stock",
+            best_stock,
+            delta=f"{best_return:+.2f}%",
+        )
+
+
+    with worst_col:
+
+        st.metric(
+            "📉 Worst Stock",
+            worst_stock,
+            delta=f"{worst_return:+.2f}%",
+        )
+
+
+    # --------------------------------------------------------
+    # PERFORMANCE CHART
+    # --------------------------------------------------------
+
+    st.markdown(
+        '<div class="section-title">'
+        'Performance Comparison'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+    st.markdown(
+        """
+        <div class="section-subtitle">
+        Normalized performance starting from 100.
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+    chart_data = (
+        normalized
+        .reset_index()
+        .melt(
+            id_vars=["Date"],
+            var_name="Stock",
+            value_name="Normalized Price",
+        )
+    )
+
+
+    chart = (
+        alt.Chart(
+            chart_data
+        )
+        .mark_line(
+            strokeWidth=2,
+        )
+        .encode(
+            x=alt.X(
+                "Date:T",
+                title="Date",
+            ),
+            y=alt.Y(
+                "Normalized Price:Q",
+                title="Normalized Price",
+                scale=alt.Scale(
+                    zero=False
+                ),
+            ),
+            color=alt.Color(
+                "Stock:N",
+                title="Stock",
+            ),
+            tooltip=[
+                "Date:T",
+                "Stock:N",
+                "Normalized Price:Q",
+            ],
+        )
+        .properties(
+            height=450
+        )
+        .interactive()
+    )
+
+
+    st.altair_chart(
+        chart,
+        use_container_width=True,
+    )
+
+
+    # ========================================================
+    # PEER AVERAGE
+    # ========================================================
+
+    if len(normalized.columns) >= 2:
+
+        st.markdown(
+            """
+            ## Individual stocks vs peer average
+
+            The peer average excludes the stock being analyzed.
+            """
+        )
+
+
+        NUM_COLUMNS = 4
+
+        columns = st.columns(
+            NUM_COLUMNS
+        )
+
+
+        for index, stock in enumerate(
+            normalized.columns
+        ):
+
+            peers = normalized.drop(
+                columns=[stock]
+            )
+
+            peer_average = peers.mean(
+                axis=1
+            )
+
+
+            # ------------------------------------------------
+            # STOCK VS PEER
+            # ------------------------------------------------
+
+            comparison = pd.DataFrame(
+                {
+                    "Date": normalized.index,
+                    stock: normalized[stock],
+                    "Peer Average": peer_average,
+                }
+            )
+
+
+            comparison = (
+                comparison
+                .melt(
+                    id_vars=["Date"],
+                    var_name="Series",
+                    value_name="Price",
+                )
+            )
+
+
+            peer_chart = (
+                alt.Chart(
+                    comparison
+                )
+                .mark_line(
+                    strokeWidth=2
+                )
+                .encode(
+                    x="Date:T",
+                    y=alt.Y(
+                        "Price:Q",
+                        scale=alt.Scale(
+                            zero=False
+                        ),
+                    ),
+                    color="Series:N",
+                    tooltip=[
+                        "Date:T",
+                        "Series:N",
+                        "Price:Q",
+                    ],
+                )
+                .properties(
+                    title=f"{stock} vs peer average",
+                    height=280,
+                )
+            )
+
+
+            # ------------------------------------------------
+            # DELTA
+            # ------------------------------------------------
+
+            delta = pd.DataFrame(
+                {
+                    "Date": normalized.index,
+                    "Difference": (
+                        normalized[stock]
+                        - peer_average
+                    ),
+                }
+            )
+
+
+            delta_chart = (
+                alt.Chart(
+                    delta
+                )
+                .mark_area(
+                    opacity=0.7
+                )
+                .encode(
+                    x="Date:T",
+                    y=alt.Y(
+                        "Difference:Q",
+                        scale=alt.Scale(
+                            zero=False
+                        ),
+                    ),
+                    tooltip=[
+                        "Date:T",
+                        "Difference:Q",
+                    ],
+                )
+                .properties(
+                    title=f"{stock} vs peer difference",
+                    height=280,
+                )
+            )
+
+
+            with columns[
+                index % NUM_COLUMNS
+            ]:
+
+                st.altair_chart(
+                    peer_chart,
+                    use_container_width=True,
+                )
+
+                st.altair_chart(
+                    delta_chart,
+                    use_container_width=True,
+                )
+
+
+# ============================================================
+# STOCK ANALYSIS
+# ============================================================
+
+elif page == "🔎 Stock Analysis":
+
+    st.markdown(
+        '<div class="section-title">'
+        '🔎 Indian Stock Analysis'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+
+    stock = st.selectbox(
+        "Select stock",
+        INDIAN_STOCKS,
+    )
+
+
+    symbol = nse_symbol(
+        stock
+    )
+
+
+    with st.spinner(
+        "Loading stock..."
+    ):
+
+        data = load_data(
+            (stock,),
+            "1y",
+        )
+
+
+    if data.empty:
+
+        st.error(
+            "Stock data unavailable."
+        )
+
+        st.stop()
+
+
+    data = data.dropna()
+
+
+    current_price = float(
+        data[stock].iloc[-1]
+    )
+
+
+    previous_price = float(
+        data[stock].iloc[-2]
+    )
+
+
+    change = (
+        current_price -
+        previous_price
+    )
+
+
+    change_percent = (
+        change /
+        previous_price
     ) * 100
 
 
-    # --------------------------------------------------------
-    # STOCK HEADER
-    # --------------------------------------------------------
-
-    st.markdown(
-        f"""
-        <div class="stock-card">
-
-        <h1>{symbol}</h1>
-
-        <div class="price">
-        ₹{latest_price:,.2f}
-        </div>
-
-        <p>
-        Daily Change:
-        <b>
-        {price_change:+.2f}
-        ({percentage_change:+.2f}%)
-        </b>
-        </p>
-
-        </div>
-        """,
-        unsafe_allow_html=True
+    st.metric(
+        f"{stock} — NSE",
+        f"₹{current_price:,.2f}",
+        delta=f"{change_percent:+.2f}%",
     )
 
 
     # --------------------------------------------------------
-    # METRICS
+    # CANDLESTICK
     # --------------------------------------------------------
 
-    st.subheader("📊 Key Metrics")
-
-    c1, c2, c3, c4 = st.columns(4)
-
-
-    with c1:
-
-        market_cap = info.get(
-            "marketCap",
-            "N/A"
-        )
-
-        if isinstance(market_cap, (int, float)):
-
-            market_cap = (
-                f"₹{market_cap / 1e7:,.0f} Cr"
-            )
-
-        st.metric(
-            "Market Cap",
-            market_cap
-        )
-
-
-    with c2:
-
-        st.metric(
-            "P/E Ratio",
-            info.get(
-                "trailingPE",
-                "N/A"
-            )
-        )
-
-
-    with c3:
-
-        st.metric(
-            "EPS",
-            info.get(
-                "trailingEps",
-                "N/A"
-            )
-        )
-
-
-    with c4:
-
-        st.metric(
-            "52W High",
-            info.get(
-                "fiftyTwoWeekHigh",
-                "N/A"
-            )
-        )
-
-
-    # --------------------------------------------------------
-    # CHART
-    # --------------------------------------------------------
-
-    st.subheader("📈 Price Chart")
-
-    chart = create_chart(
-        history,
+    ticker = yf.Ticker(
         symbol
     )
 
-    st.plotly_chart(
-        chart,
-        use_container_width=True
+
+    candle_data = ticker.history(
+        period="1y",
+        interval="1d",
+        auto_adjust=True,
     )
 
 
-    # --------------------------------------------------------
-    # FUNDAMENTALS
-    # --------------------------------------------------------
+    if not candle_data.empty:
 
-    st.subheader("📘 Fundamentals")
-
-    f1, f2, f3, f4 = st.columns(4)
+        st.markdown(
+            "### 📊 Candlestick Chart"
+        )
 
 
-    with f1:
+        import plotly.graph_objects as go
 
-        st.write("**52 Week Low**")
 
-        st.write(
-            info.get(
-                "fiftyTwoWeekLow",
-                "N/A"
+        figure = go.Figure()
+
+
+        figure.add_trace(
+            go.Candlestick(
+                x=candle_data.index,
+                open=candle_data["Open"],
+                high=candle_data["High"],
+                low=candle_data["Low"],
+                close=candle_data["Close"],
+                name=stock,
             )
         )
 
 
-    with f2:
-
-        st.write("**Dividend Yield**")
-
-        dividend = info.get(
-            "dividendYield",
-            "N/A"
-        )
-
-        st.write(dividend)
-
-
-    with f3:
-
-        st.write("**Volume**")
-
-        st.write(
-            info.get(
-                "volume",
-                "N/A"
-            )
+        figure.update_layout(
+            template="plotly_dark",
+            height=600,
+            xaxis_rangeslider_visible=False,
         )
 
 
-    with f4:
-
-        st.write("**Sector**")
-
-        st.write(
-            info.get(
-                "sector",
-                "N/A"
-            )
-        )
-
-
-    # --------------------------------------------------------
-    # BASIC AI PLACEHOLDER
-    # --------------------------------------------------------
-
-    st.subheader("🤖 AI Stock Analysis")
-
-    st.info(
-        """
-        AI analysis will be connected in the next step.
-
-        We will use your Gemini/OpenAI integration to analyze:
-
-        • Market trend
-        • Fundamentals
-        • Technical indicators
-        • Support and resistance
-        • Bullish factors
-        • Bearish factors
-        • Risk
-        • Educational conclusion
-        """
-    )
-
-
-    # --------------------------------------------------------
-    # AI CHAT PLACEHOLDER
-    # --------------------------------------------------------
-
-    st.subheader("💬 Ask AI")
-
-    question = st.text_input(
-        "Ask something about this stock",
-        placeholder="Example: What are the risks of this stock?"
-    )
-
-    if question:
-
-        st.info(
-            "AI Chat will be connected in the next step."
+        st.plotly_chart(
+            figure,
+            use_container_width=True,
         )
 
 
 # ============================================================
-# DEFAULT SCREEN
+# AI ANALYST
 # ============================================================
 
-else:
+elif page == "🤖 AI Analyst":
+
+    st.markdown(
+        '<div class="section-title">'
+        '🤖 AI Market Analyst'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
 
     st.markdown(
         """
-        ## 👋 Welcome!
+        ### Coming next
 
-        Enter a stock symbol above to start.
+        Your AI engine will analyze:
 
-        ### Try:
-
-        `RELIANCE`
-
-        `TCS`
-
-        `INFY`
-
-        `TATAMOTORS`
-
-        `HDFCBANK`
-
-        `SBIN`
-
-        ---
-
-        ### Coming Soon
-
-        🤖 AI Analysis  
-        💬 AI Chat  
-        📰 News + AI Summary  
-        ⭐ Watchlist  
-        💼 Portfolio  
-        🔔 Price Alerts  
-        📊 Technical Indicators  
+        - 📊 Technical indicators
+        - 📘 Fundamentals
+        - 📈 Price trends
+        - 📰 Market news
+        - 🟢 Bullish factors
+        - 🔴 Bearish factors
+        - ⚠️ Risk
+        - 🤖 AI explanation
         """
     )
+
+
+    st.info(
+        "Next we will connect your existing Gemini AI stock-analysis engine here."
+    )
+
+
+# ============================================================
+# WATCHLIST
+# ============================================================
+
+elif page == "⭐ Watchlist":
+
+    st.markdown(
+        '<div class="section-title">'
+        '⭐ My Watchlist'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+
+    watchlist = st.multiselect(
+        "Add stocks",
+        INDIAN_STOCKS,
+    )
+
+
+    for stock in watchlist:
+
+        try:
+
+            data = load_data(
+                (stock,),
+                "5d",
+            )
+
+            if not data.empty:
+
+                price = float(
+                    data[stock].dropna().iloc[-1]
+                )
+
+                st.metric(
+                    stock,
+                    f"₹{price:,.2f}",
+                )
+
+        except Exception:
+
+            st.warning(
+                f"Unable to load {stock}"
+            )
+
+
+# ============================================================
+# PORTFOLIO
+# ============================================================
+
+elif page == "💼 Portfolio":
+
+    st.markdown(
+        '<div class="section-title">'
+        '💼 Portfolio'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+
+    st.info(
+        """
+        Portfolio tracking will be added next.
+
+        Planned features:
+
+        • Holdings
+        • Buy price
+        • Current price
+        • Quantity
+        • Profit/Loss
+        • Portfolio return
+        • AI portfolio analysis
+        """
+    )
+
+
+# ============================================================
+# FOOTER
+# ============================================================
+
+st.divider()
+
+st.caption(
+    "🇮🇳 AI Stock Analyzer | NSE Market | "
+    "Data may be delayed | Educational purposes only | "
+    "Not financial advice"
+)
